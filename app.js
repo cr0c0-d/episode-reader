@@ -142,6 +142,7 @@
     });
     return out;
   }
+  function numDesc(idx) { return idx.slice().reverse(); }
   function everyIdx() { return episodes.map(function (_, i) { return i; }); }
   function srcIdx() { return everyIdx().filter(srcOk); }
   function allIdx() { return srcIdx().filter(function (i) { return !isHidden(i); }); }
@@ -222,7 +223,7 @@
   function renderChips() {
     var box = $('chips'); box.innerHTML = '';
     var showBadge = curSrc() === 'all';
-    var opts = [{ v: 'groups', label: '분류별' }, { v: 'all', label: '전체 번호순' }]
+    var opts = [{ v: 'groups', label: '분류별' }, { v: 'all', label: '최신 번호순' }]
       .concat(VIRTUAL.map(function (v) { return { v: v[0], label: v[1] + ' ' + inCat(v[0]).length }; }))
       .concat(categories.filter(catSrcOk).map(function (c) { return { v: c.key, label: catLabel(c), src: showBadge && c.src }; }));
     opts.forEach(function (o) {
@@ -259,8 +260,8 @@
           if (snip) bodyHits.push({ i: i, snip: snip });
         }
       });
-      titleHits.forEach(function (i) { ul.appendChild(itemLi(i, null)); });
-      bodyHits.slice(0, 40).forEach(function (h) { ul.appendChild(itemLi(h.i, null, h.snip)); });
+      titleHits.reverse().forEach(function (i) { ul.appendChild(itemLi(i, null)); });
+      bodyHits.reverse().slice(0, 40).forEach(function (h) { ul.appendChild(itemLi(h.i, null, h.snip)); });
       var indexed = 0;
       pool.forEach(function (i) { var rec = bodyIndex[episodes[i].id]; if (rec && rec.modified === episodes[i].modified) indexed++; });
       var msg = sp + '제목 ' + titleHits.length + '편';
@@ -282,7 +283,7 @@
       try { openSet = JSON.parse(safeGet('openGroups') || '{}'); } catch (e) {}
       categories.forEach(function (c) {
         if (!catSrcOk(c)) return;
-        var idx = inCat(c.key);
+        var idx = numDesc(inCat(c.key));
         if (!idx.length) return;
         var d = document.createElement('details'); d.className = 'group';
         var sm = document.createElement('summary');
@@ -308,13 +309,13 @@
     var realCat = categories.filter(function (c) { return c.key === view; })[0];
     if (view === 'all' || !catName[view] || (realCat && !catSrcOk(realCat))) {
       view = 'all';
-      var all = allIdx();
+      var all = numDesc(allIdx());
       all.forEach(function (i) { ul.appendChild(itemLi(i, null)); });
       $('count').textContent = sp + '소설 ' + all.length + '편' + hiddenNote();
       return;
     }
 
-    var list = inCat(view);
+    var list = numDesc(inCat(view));
     list.forEach(function (i) { ul.appendChild(itemLi(i, view)); });
     $('count').textContent = (realCat && realCat.src && !sp ? srcLabel(realCat.src) + ' · ' : sp) + catName[view] + ' · ' + list.length + '편';
   }
