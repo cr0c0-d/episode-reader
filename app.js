@@ -143,6 +143,7 @@
     return out;
   }
   function numDesc(idx) { return idx.slice().reverse(); }
+  function bestIn(key) { return inCat(key).filter(function (i) { return rating(i) === 'best'; }); }
   function everyIdx() { return episodes.map(function (_, i) { return i; }); }
   function srcIdx() { return everyIdx().filter(srcOk); }
   function allIdx() { return srcIdx().filter(function (i) { return !isHidden(i); }); }
@@ -278,13 +279,18 @@
     stopBodyIndex();
     $('searchNote').textContent = '';
 
-    if (view === 'groups') {
+    if (view === 'groups' || view === '@best') {
+      var onlyBest = view === '@best';
       var openSet = {};
       try { openSet = JSON.parse(safeGet('openGroups') || '{}'); } catch (e) {}
+      var placed = {};
       categories.forEach(function (c) {
         if (!catSrcOk(c)) return;
-        var idx = numDesc(inCat(c.key));
+        var raw = onlyBest ? bestIn(c.key) : inCat(c.key);
+        var idx = numDesc(raw);
         if (!idx.length) return;
+        if (onlyBest) raw.forEach(function (i) { placed[i] = true; });
+        var openKey = onlyBest ? ('@best/' + c.key) : c.key;
         var d = document.createElement('details'); d.className = 'group';
         var sm = document.createElement('summary');
         sm.innerHTML = '<span></span><span class="gc"></span>';
@@ -294,15 +300,35 @@
         d.appendChild(sm);
         var inner = document.createElement('ul'); inner.className = 'list';
         d.appendChild(inner);
-        var fill = function () { if (!inner.childNodes.length) idx.forEach(function (i) { inner.appendChild(itemLi(i, c.key)); }); };
-        if (openSet[c.key]) { d.open = true; fill(); }
+        var fill = function () { if (!inner.childNodes.length) idx.forEach(function (i) { inner.appendChild(itemLi(i, openKey)); }); };
+        if (openSet[openKey]) { d.open = true; fill(); }
         d.addEventListener('toggle', function () {
           if (d.open) fill();
-          openSet[c.key] = d.open; safeSet('openGroups', JSON.stringify(openSet));
+          openSet[openKey] = d.open; safeSet('openGroups', JSON.stringify(openSet));
         });
         groups.appendChild(d);
       });
-      $('count').textContent = sp + '소설 ' + allIdx().length + '편' + hiddenNote();
+      if (onlyBest) {
+        var rest = numDesc(inCat('@best').filter(function (i) { return !placed[i]; }));
+        if (rest.length) {
+          var d = document.createElement('details'); d.className = 'group';
+          var sm = document.createElement('summary');
+          sm.innerHTML = '<span></span><span class="gc"></span>';
+          sm.firstChild.textContent = '분류 없음';
+          sm.lastChild.textContent = rest.length + '편';
+          d.appendChild(sm);
+          var inner = document.createElement('ul'); inner.className = 'list';
+          d.appendChild(inner);
+          var fill = function () { if (!inner.childNodes.length) rest.forEach(function (i) { inner.appendChild(itemLi(i, '@best')); }); };
+          if (openSet['@best/none']) { d.open = true; fill(); }
+          d.addEventListener('toggle', function () {
+            if (d.open) fill();
+            openSet['@best/none'] = d.open; safeSet('openGroups', JSON.stringify(openSet));
+          });
+          groups.appendChild(d);
+        }
+        $('count').textContent = sp + '최고 ' + inCat('@best').length + '편';
+      } else $('count').textContent = sp + '소설 ' + allIdx().length + '편' + hiddenNote();
       return;
     }
 
@@ -526,13 +552,21 @@
   }
 
   function setSeq(cat) {
+    if (cat && cat.indexOf('@best/') === 0) {
+      var ck = cat.slice(6);
+      if (catName[ck]) { seqCat = cat; seq = bestIn(ck); return; }
+    }
     seqCat = cat && catName[cat] ? cat : '';
     seq = seqCat ? inCat(seqCat) : allIdx();
+  }
+  function seqLabel() {
+    if (seqCat.indexOf('@best/') === 0) return (catName[seqCat.slice(6)] || '') + ' · 최고';
+    return seqCat ? catName[seqCat] : '전체';
   }
   function updateNav() {
     var ce = episodes[seq[pos]];
     var sp = ce && ce.src ? srcLabel(ce.src) + ' · ' : '';
-    $('where').textContent = sp + (seqCat ? catName[seqCat] : '전체') + ' · ' + (pos + 1) + ' / ' + seq.length;
+    $('where').textContent = sp + seqLabel() + ' · ' + (pos + 1) + ' / ' + seq.length;
     ['prevTop', 'prevBottom', 'pbPrev'].forEach(function (b) { $(b).disabled = pos === 0; });
     ['nextTop', 'nextBottom', 'pbNext'].forEach(function (b) { $(b).disabled = pos === seq.length - 1; });
   }
