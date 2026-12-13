@@ -361,9 +361,8 @@
         full.forEach(function (i) { if (onPage[i] && !placed[i]) { placed[i] = true; raw.push(i); } });
         if (!raw.length) return;
         var idx = numDesc(raw);
-        blocks.push({ c: c, idx: idx, full: full.length, top: episodes[idx[0]].num });
+        blocks.push({ c: c, idx: idx, full: full.length });
       });
-      blocks.sort(function (a, b) { return b.top - a.top; });
       blocks.forEach(function (b) {
         var openKey = onlyBest ? ('@best/' + b.c.key) : b.c.key;
         var d = document.createElement('details'); d.className = 'group'; d.open = true;
