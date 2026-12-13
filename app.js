@@ -159,10 +159,12 @@
   function slicePage(key, idx) {
     var pages = Math.max(1, Math.ceil(idx.length / PAGE));
     var p = pageMem[key] || 0;
-    if (p >= pages) p = pages - 1;
     if (p < 0) p = 0;
+    if (p >= pages) p = pages - 1;
     pageMem[key] = p;
-    return { slice: idx.slice(p * PAGE, p * PAGE + PAGE), page: p, pages: pages };
+    var start = p * PAGE, rows = [];
+    for (var n = start; n < idx.length && n < start + PAGE; n++) rows.push(idx[n]);
+    return { rows: rows, page: p, pages: pages, total: idx.length };
   }
   function makePager(key, info) {
     var nav = document.createElement('div');
@@ -174,7 +176,7 @@
     prev.onclick = function () { goPage(key, info.page - 1); };
     var label = document.createElement('span');
     label.className = 'pr';
-    var top = episodes[info.slice[0]], bot = episodes[info.slice[info.slice.length - 1]];
+    var top = episodes[info.rows[0]], bot = episodes[info.rows[info.rows.length - 1]];
     label.textContent = (top.num === bot.num ? String(top.num) : top.num + '–' + bot.num) + ' · ' + (info.page + 1) + '/' + info.pages;
     var next = document.createElement('button');
     next.type = 'button';
@@ -196,16 +198,20 @@
     var nodes = document.querySelectorAll('#home > .pager');
     for (var i = nodes.length - 1; i >= 0; i--) nodes[i].remove();
   }
+  function placePagers(key, info, anchor) {
+    if (!info || info.pages < 2 || !info.rows.length) return;
+    var top = makePager(key, info);
+    top.className = 'pager pin';
+    top.setAttribute('data-pkey', key);
+    anchor.parentNode.insertBefore(top, anchor);
+    anchor.parentNode.insertBefore(makePager(key, info), anchor.nextSibling);
+  }
   function paintPaged(key, idx, cat) {
     var info = slicePage(key, idx);
     var ul = $('list');
-    if (info.pages > 1) {
-      var top = makePager(key, info);
-      top.setAttribute('data-pkey', key);
-      ul.parentNode.insertBefore(top, ul);
-    }
-    info.slice.forEach(function (i) { ul.appendChild(itemLi(i, cat)); });
-    if (info.pages > 1) ul.parentNode.insertBefore(makePager(key, info), ul.nextSibling);
+    placePagers(key, info, ul);
+    info.rows.forEach(function (i) { ul.appendChild(itemLi(i, cat)); });
+    return info;
   }
 
   // ---------- 목록 ----------
@@ -319,18 +325,13 @@
       bodyHits.reverse();
       var qKey = 'q|' + curSrc() + '|' + q;
       var qInfo = slicePage(qKey, titleHits);
-      if (qInfo.pages > 1) {
-        var qTop = makePager(qKey, qInfo);
-        qTop.setAttribute('data-pkey', qKey);
-        ul.parentNode.insertBefore(qTop, ul);
-      }
-      qInfo.slice.forEach(function (i) { ul.appendChild(itemLi(i, null)); });
-      if (qInfo.page === 0) bodyHits.slice(0, 40).forEach(function (h) { ul.appendChild(itemLi(h.i, null, h.snip)); });
-      if (qInfo.pages > 1) ul.parentNode.insertBefore(makePager(qKey, qInfo), ul.nextSibling);
+      placePagers(qKey, qInfo, ul);
+      qInfo.rows.forEach(function (i) { ul.appendChild(itemLi(i, null)); });
+      if (qInfo.page === 0) bodyHits.slice(0, 20).forEach(function (h) { ul.appendChild(itemLi(h.i, null, h.snip)); });
       var indexed = 0;
       pool.forEach(function (i) { var rec = bodyIndex[episodes[i].id]; if (rec && rec.modified === episodes[i].modified) indexed++; });
       var msg = sp + '제목 ' + titleHits.length + '편';
-      if (!/^\d+$/.test(q)) msg += ' · 본문 ' + Math.min(bodyHits.length, 40) + (bodyHits.length > 40 ? '편+' : '편');
+      if (!/^\d+$/.test(q)) msg += ' · 본문 ' + Math.min(bodyHits.length, 20) + (bodyHits.length > 20 ? '편+' : '편');
       msg += ' / ' + pool.length + '편';
       $('count').textContent = msg;
       if (/^\d+$/.test(q)) $('searchNote').textContent = '';
@@ -345,70 +346,56 @@
 
     if (view === 'groups' || view === '@best') {
       var onlyBest = view === '@best';
-      var openSet = {};
-      try { openSet = JSON.parse(safeGet('openGroups') || '{}'); } catch (e) {}
+      var base = numDesc(onlyBest ? inCat('@best') : allIdx());
+      var pageKey = 'v|' + curSrc() + '|' + view;
+      var info = slicePage(pageKey, base);
+      var onPage = {};
+      info.rows.forEach(function (i) { onPage[i] = true; });
+      placePagers(pageKey, info, groups);
       var placed = {};
+      var blocks = [];
       categories.forEach(function (c) {
         if (!catSrcOk(c)) return;
-        var raw = onlyBest ? bestIn(c.key) : inCat(c.key);
+        var full = onlyBest ? bestIn(c.key) : inCat(c.key);
+        var raw = [];
+        full.forEach(function (i) { if (onPage[i] && !placed[i]) { placed[i] = true; raw.push(i); } });
+        if (!raw.length) return;
         var idx = numDesc(raw);
-        if (!idx.length) return;
-        if (onlyBest) raw.forEach(function (i) { placed[i] = true; });
-        var openKey = onlyBest ? ('@best/' + c.key) : c.key;
-        var pageKey = 'g|' + curSrc() + '|' + openKey;
-        var info = slicePage(pageKey, idx);
-        var d = document.createElement('details'); d.className = 'group';
-        d.setAttribute('data-pkey', pageKey);
+        blocks.push({ c: c, idx: idx, full: full.length, top: episodes[idx[0]].num });
+      });
+      blocks.sort(function (a, b) { return b.top - a.top; });
+      blocks.forEach(function (b) {
+        var openKey = onlyBest ? ('@best/' + b.c.key) : b.c.key;
+        var d = document.createElement('details'); d.className = 'group'; d.open = true;
         var sm = document.createElement('summary');
         sm.innerHTML = '<span></span><span class="gc"></span>';
-        sm.firstChild.textContent = catLabel(c);
-        if (c.src && curSrc() === 'all') { sm.firstChild.appendChild(document.createTextNode(' ')); sm.firstChild.appendChild(srcBadge(c.src)); }
-        sm.lastChild.textContent = idx.length + '편';
+        sm.firstChild.textContent = catLabel(b.c);
+        if (b.c.src && curSrc() === 'all') { sm.firstChild.appendChild(document.createTextNode(' ')); sm.firstChild.appendChild(srcBadge(b.c.src)); }
+        sm.lastChild.textContent = b.idx.length + (b.full > b.idx.length ? '/' + b.full : '') + '편';
         d.appendChild(sm);
         var inner = document.createElement('ul'); inner.className = 'list';
+        b.idx.forEach(function (i) { inner.appendChild(itemLi(i, openKey)); });
         d.appendChild(inner);
-        var fill = function () {
-          if (inner.childNodes.length) return;
-          if (info.pages > 1) d.insertBefore(makePager(pageKey, info), inner);
-          info.slice.forEach(function (i) { inner.appendChild(itemLi(i, openKey)); });
-          if (info.pages > 1) d.appendChild(makePager(pageKey, info));
-        };
-        if (openSet[openKey]) { d.open = true; fill(); }
-        d.addEventListener('toggle', function () {
-          if (d.open) fill();
-          openSet[openKey] = d.open; safeSet('openGroups', JSON.stringify(openSet));
-        });
         groups.appendChild(d);
       });
       if (onlyBest) {
-        var rest = numDesc(inCat('@best').filter(function (i) { return !placed[i]; }));
+        var rest = [];
+        info.rows.forEach(function (i) { if (!placed[i]) rest.push(i); });
         if (rest.length) {
-          var restKey = 'g|' + curSrc() + '|@best/none';
-          var restInfo = slicePage(restKey, rest);
-          var d = document.createElement('details'); d.className = 'group';
-          d.setAttribute('data-pkey', restKey);
+          var d = document.createElement('details'); d.className = 'group'; d.open = true;
           var sm = document.createElement('summary');
           sm.innerHTML = '<span></span><span class="gc"></span>';
           sm.firstChild.textContent = '분류 없음';
           sm.lastChild.textContent = rest.length + '편';
           d.appendChild(sm);
           var inner = document.createElement('ul'); inner.className = 'list';
+          rest.forEach(function (i) { inner.appendChild(itemLi(i, '@best')); });
           d.appendChild(inner);
-          var fill = function () {
-            if (inner.childNodes.length) return;
-            if (restInfo.pages > 1) d.insertBefore(makePager(restKey, restInfo), inner);
-            restInfo.slice.forEach(function (i) { inner.appendChild(itemLi(i, '@best')); });
-            if (restInfo.pages > 1) d.appendChild(makePager(restKey, restInfo));
-          };
-          if (openSet['@best/none']) { d.open = true; fill(); }
-          d.addEventListener('toggle', function () {
-            if (d.open) fill();
-            openSet['@best/none'] = d.open; safeSet('openGroups', JSON.stringify(openSet));
-          });
           groups.appendChild(d);
         }
-        $('count').textContent = sp + '최고 ' + inCat('@best').length + '편';
-      } else $('count').textContent = sp + '소설 ' + allIdx().length + '편' + hiddenNote();
+      }
+      var pageBit = info.pages > 1 ? ' · 이 화면 ' + info.rows.length + '편' : '';
+      $('count').textContent = sp + (onlyBest ? '최고 ' + info.total : '소설 ' + info.total) + '편' + pageBit + (onlyBest ? '' : hiddenNote());
       return;
     }
 
@@ -416,14 +403,14 @@
     if (view === 'all' || !catName[view] || (realCat && !catSrcOk(realCat))) {
       view = 'all';
       var all = numDesc(allIdx());
-      paintPaged('v|' + curSrc() + '|all', all, null);
-      $('count').textContent = sp + '소설 ' + all.length + '편' + hiddenNote();
+      var allInfo = paintPaged('v|' + curSrc() + '|all', all, null);
+      $('count').textContent = sp + '소설 ' + all.length + '편' + (allInfo.pages > 1 ? ' · 이 화면 ' + allInfo.rows.length + '편' : '') + hiddenNote();
       return;
     }
 
     var list = numDesc(inCat(view));
-    paintPaged('v|' + curSrc() + '|' + view, list, view);
-    $('count').textContent = (realCat && realCat.src && !sp ? srcLabel(realCat.src) + ' · ' : sp) + catName[view] + ' · ' + list.length + '편';
+    var listInfo = paintPaged('v|' + curSrc() + '|' + view, list, view);
+    $('count').textContent = (realCat && realCat.src && !sp ? srcLabel(realCat.src) + ' · ' : sp) + catName[view] + ' · ' + list.length + '편' + (listInfo.pages > 1 ? ' · 이 화면 ' + listInfo.rows.length + '편' : '');
   }
   function hiddenNote() {
     var d = inCat('@dislike').length, m = inCat('@meh').length, n = inCat('@notnovel').length, parts = [];

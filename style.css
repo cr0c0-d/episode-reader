@@ -62,7 +62,8 @@ ul.list li.last .t::after { content: " · 마지막으로 읽음"; color: var(--
 .chip { flex: none; padding: 7px 12px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
 .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 html[data-theme="dark"] .chip.on, html[data-theme="black"] .chip.on { color: #16141a; }
-.pager { display: flex; align-items: center; gap: 8px; padding: 8px 0 12px; scroll-margin-top: calc(var(--sat) + 64px); }
+.pager { display: flex; align-items: center; gap: 8px; padding: 8px 0; scroll-margin-top: calc(var(--sat) + 64px); background: var(--bg); }
+.pager.pin { position: sticky; top: calc(var(--sat) + 52px); z-index: 4; }
 .pager button { flex: none; padding: 7px 12px; border-radius: 999px; font-size: 14px; min-height: 38px; }
 .pager .pr { flex: 1; text-align: center; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 details.group { border-bottom: 1px solid var(--line); scroll-margin-top: calc(var(--sat) + 64px); }
