@@ -173,7 +173,7 @@
     prev.type = 'button';
     prev.textContent = '더 최신';
     prev.disabled = info.page <= 0;
-    prev.onclick = function () { goPage(key, info.page - 1); };
+    prev.onclick = function () { goListPage(key, info.page - 1); };
     var label = document.createElement('span');
     label.className = 'pr';
     var top = episodes[info.rows[0]], bot = episodes[info.rows[info.rows.length - 1]];
@@ -182,11 +182,11 @@
     next.type = 'button';
     next.textContent = '더 이전';
     next.disabled = info.page >= info.pages - 1;
-    next.onclick = function () { goPage(key, info.page + 1); };
+    next.onclick = function () { goListPage(key, info.page + 1); };
     nav.appendChild(prev); nav.appendChild(label); nav.appendChild(next);
     return nav;
   }
-  function goPage(key, p) {
+  function goListPage(key, p) {
     pageMem[key] = p;
     renderHome();
     var nodes = document.querySelectorAll('[data-pkey]'), el = null;
