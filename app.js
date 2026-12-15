@@ -950,7 +950,7 @@
       if (res.item) feedback[k] = res.item; else delete feedback[k];
       if (legacyFb[k]) { delete feedback[legacyFb[k]]; delete legacyFb[k]; }
       saveListCache();
-      if (sameEp(fbEp, ep)) { $('fbStatus').textContent = '저장됨 ' + res.updated + ' · 원본 파일과 모음 파일에 반영'; paintKind(); }
+      if (sameEp(fbEp, ep)) { $('fbStatus').textContent = '저장됨 ' + res.updated; paintKind(); }
       if (fbQueued) { fbQueued = false; fbDirty = true; saveFeedbackNow(); return; }
       syncSaveBtn();
     }, function (e) {

@@ -332,13 +332,24 @@
    * fb: { rating: 'best'|'like'|'meh'|'dislike'|'', good, bad, kind: 'notnovel'|'novel'|'' }
    */
   function saveFeedback(ep, fb) {
-    return withLock_(function () {
-      return readIndex_().then(function (idx) {
-        return applyItem_(idx, ep, fb).then(function (item) {
-          return Promise.all([writeIndex_(idx), writeSummary_(idx)]).then(function () {
-            return { ok: true, updated: item ? item.updated : stamp_(), item: item };
+    // 버튼은 원본 꼬리와 색인만 기다린다. 전체 모음·미반영 파일은 같은 잠금 안에서 이어서 올리므로 다음 저장과 겹치지 않는다.
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      withLock_(function () {
+        return readIndex_().then(function (idx) {
+          return applyItem_(idx, ep, fb).then(function (item) {
+            return writeIndex_(idx).then(function () {
+              if (!settled) {
+                settled = true;
+                resolve({ ok: true, updated: item ? item.updated : stamp_(), item: item });
+              }
+              return writeSummary_(idx);
+            });
           });
         });
+      }).catch(function (e) {
+        if (!settled) reject(e);
+        else if (global.console) console.warn('피드백 모음 갱신 실패', e);
       });
     });
   }
@@ -420,7 +431,8 @@
     if (!id || text == null) return;
     var hit = episodeCache[id];
     if (hit && hit.ok && hit.text != null && (!modified || hit.modified === modified)) return;
-    episodeCache[id] = { text: text, modified: modified || '', mime: hit && hit.mime };
+    // 지금 읽어 둔 본문이면 저장 때 메타·본문을 다시 받지 않는다.
+    episodeCache[id] = { ok: !!modified || !!(hit && hit.ok), text: text, modified: modified || (hit && hit.modified) || '', mime: (hit && hit.mime) || 'text/markdown' };
   }
   function dropEpisodeText(id) { if (id) delete episodeCache[id]; else episodeCache = {}; }
 
