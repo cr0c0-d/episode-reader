@@ -354,6 +354,14 @@
       placePagers(pageKey, info, groups);
       var placed = {};
       var blocks = [];
+      var openSet = {};
+      try { openSet = JSON.parse(safeGet('openGroups') || '{}'); } catch (e) {}
+      function rememberGroup(d, openKey) {
+        d.addEventListener('toggle', function () {
+          openSet[openKey] = d.open;
+          safeSet('openGroups', JSON.stringify(openSet));
+        });
+      }
       categories.forEach(function (c) {
         if (!catSrcOk(c)) return;
         var full = onlyBest ? bestIn(c.key) : inCat(c.key);
@@ -365,7 +373,8 @@
       });
       blocks.forEach(function (b) {
         var openKey = onlyBest ? ('@best/' + b.c.key) : b.c.key;
-        var d = document.createElement('details'); d.className = 'group'; d.open = true;
+        var d = document.createElement('details'); d.className = 'group';
+        if (openSet[openKey]) d.open = true;
         var sm = document.createElement('summary');
         sm.innerHTML = '<span></span><span class="gc"></span>';
         sm.firstChild.textContent = catLabel(b.c);
@@ -375,13 +384,15 @@
         var inner = document.createElement('ul'); inner.className = 'list';
         b.idx.forEach(function (i) { inner.appendChild(itemLi(i, openKey)); });
         d.appendChild(inner);
+        rememberGroup(d, openKey);
         groups.appendChild(d);
       });
       if (onlyBest) {
         var rest = [];
         info.rows.forEach(function (i) { if (!placed[i]) rest.push(i); });
         if (rest.length) {
-          var d = document.createElement('details'); d.className = 'group'; d.open = true;
+          var d = document.createElement('details'); d.className = 'group';
+          if (openSet['@best/none']) d.open = true;
           var sm = document.createElement('summary');
           sm.innerHTML = '<span></span><span class="gc"></span>';
           sm.firstChild.textContent = '분류 없음';
@@ -390,6 +401,7 @@
           var inner = document.createElement('ul'); inner.className = 'list';
           rest.forEach(function (i) { inner.appendChild(itemLi(i, '@best')); });
           d.appendChild(inner);
+          rememberGroup(d, '@best/none');
           groups.appendChild(d);
         }
       }
